@@ -4,6 +4,7 @@ import dev.sentinela.central.outbox.Outbox;
 import dev.sentinela.contratos.AlvoEvento;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.net.URI;
@@ -43,10 +44,7 @@ public class SistemaService {
 
     @Transactional
     public Sistema atualizar(String id, String nome, String url) {
-        Sistema sistema = Sistema.findById(id);
-        if (sistema == null) {
-            throw new SistemaNaoEncontradoException(id);
-        }
+        Sistema sistema = bloquear(id);
         sistema.nome = nomeValido(nome);
         sistema.url = urlValida(url);
         gravarOuRecusarNomeRepetido();
@@ -56,12 +54,22 @@ public class SistemaService {
 
     @Transactional
     public void remover(String id) {
-        Sistema sistema = Sistema.findById(id);
+        Sistema sistema = bloquear(id);
+        sistema.delete();
+        outbox.registrar(TOPICO_ALVOS, sistema.id, null);
+    }
+
+    /**
+     * Lê o sistema bloqueando a linha até o fim da transação. Toda escrita que registra evento
+     * do sistema deve fazer isso antes de {@link Outbox#registrar}: assim, para uma mesma chave,
+     * a ordem dos ids da outbox é a ordem de commit.
+     */
+    private static Sistema bloquear(String id) {
+        Sistema sistema = Sistema.findById(id, LockModeType.PESSIMISTIC_WRITE);
         if (sistema == null) {
             throw new SistemaNaoEncontradoException(id);
         }
-        sistema.delete();
-        outbox.registrar(TOPICO_ALVOS, sistema.id, null);
+        return sistema;
     }
 
     private void publicarAlvo(Sistema sistema) {

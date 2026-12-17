@@ -67,8 +67,12 @@ class SistemaResourceTest {
             assertTrue(resposta.header("Location").contains("/login"), resposta.header("Location"));
         }
         assertEquals(0, contaPorNome(nome));
-        given().redirects().follow(false).delete("/api/admin/sistemas/qualquer")
+
+        String existente = nomeUnico();
+        String id = cria(admin(), existente, "http://exemplo.local");
+        given().redirects().follow(false).delete("/api/admin/sistemas/" + id)
                 .then().statusCode(in(List.of(401, 302)));
+        assertEquals(1, contaPorNome(existente));
     }
 
     @Test

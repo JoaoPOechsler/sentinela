@@ -20,13 +20,19 @@ public class CriaAdministrador {
     @ConfigProperty(name = "sentinela.admin.senha")
     Optional<String> senha;
 
-    @Transactional
-    void aoIniciar(@Observes StartupEvent evento) {
+    /** Devolve a senha ou falha com uma mensagem clara, sem repetir o valor recebido. */
+    public static String exigirSenha(Optional<String> senha) {
         String valor = senha.orElse("");
         if (valor.isBlank()) {
             throw new IllegalStateException(
                     "A variável SENTINELA_ADMIN_SENHA precisa estar definida e não pode ser vazia");
         }
+        return valor;
+    }
+
+    @Transactional
+    void aoIniciar(@Observes StartupEvent evento) {
+        String valor = exigirSenha(senha);
         Usuario admin = Usuario.findById(NOME);
         if (admin == null) {
             admin = new Usuario();
