@@ -12,6 +12,7 @@
   <modules>
     <module>contratos</module>
     <module>verificador</module>
+    <module>central</module>
     <module>sistemas-demo</module>
   </modules>
 
