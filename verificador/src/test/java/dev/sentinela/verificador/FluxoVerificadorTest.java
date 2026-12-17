@@ -139,13 +139,15 @@ class FluxoVerificadorTest {
     @Test
     void valorNuloRemoveAlvo() throws InterruptedException {
         publicar("fluxo-removido", alvoJson("fluxo-removido", "/ok"));
-        esperarResultado("fluxo-removido");
+        // há resultados contínuos antes da remoção (o intervalo de teste é 1 s)
+        assertTrue(lerResultados("fluxo-removido", Duration.ofSeconds(15), 3).size() >= 3);
 
         publicar("fluxo-removido", null);
         Thread.sleep(3000); // deixa terminar qualquer verificação em andamento
         int antes = lerResultados("fluxo-removido", Duration.ofSeconds(3), Integer.MAX_VALUE).size();
+        assertTrue(antes >= 3);
         Thread.sleep(3000);
         int depois = lerResultados("fluxo-removido", Duration.ofSeconds(3), Integer.MAX_VALUE).size();
-        assertEquals(antes, depois);
+        assertEquals(antes, depois, "ainda chegam resultados após a remoção");
     }
 }
