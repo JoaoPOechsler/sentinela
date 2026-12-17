@@ -11,6 +11,7 @@
 
   <modules>
     <module>contratos</module>
+    <module>verificador</module>
     <module>sistemas-demo</module>
   </modules>
 
@@ -25,6 +26,8 @@
     <surefire-plugin.version>3.5.3</surefire-plugin.version>
     <!-- memória modesta para os testes -->
     <surefire.argLine>-Xmx512m</surefire.argLine>
+    <!-- valor vazio para que @{argLine} resolva quando nenhum plugin (ex.: jacoco) o definir -->
+    <argLine></argLine>
   </properties>
 
   <dependencyManagement>
@@ -73,7 +76,7 @@
           <artifactId>maven-surefire-plugin</artifactId>
           <version>${surefire-plugin.version}</version>
           <configuration>
-            <argLine>${surefire.argLine}</argLine>
+            <argLine>@{argLine} ${surefire.argLine}</argLine>
             <systemPropertyVariables>
               <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
               <maven.home>${maven.home}</maven.home>
