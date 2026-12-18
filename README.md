@@ -23,7 +23,7 @@ Projeto de estudo sobre monitoramento e arquitetura orientada a eventos: consult
 
 ## Como rodar
 
-Pré-requisito: Docker com o plugin Compose. Não é preciso ter Java nem Maven: as imagens são construídas dentro do Docker (a primeira construção baixa dependências e leva alguns minutos).
+Pré-requisito: Docker 23 ou superior (BuildKit é o padrão a partir dessa versão) com o plugin Compose v2. Não é preciso ter Java nem Maven: as imagens são construídas dentro do Docker (a primeira construção baixa dependências e leva alguns minutos).
 
 ```bash
 cp .env.example .env
@@ -52,7 +52,7 @@ Sem configuração, os alertas aparecem no log do serviço `alertas` (`docker co
 
 ### Uso de memória
 
-O conjunto foi pensado para uma máquina com 5 GB de RAM. Medido com `docker stats` depois do teste de ponta a ponta, o ambiente usa cerca de 1 GB (977 MiB na medição), e os limites de memória dos contêineres somam cerca de 1,7 GB (1.712 MiB nos serviços permanentes). Todo contêiner tem limite. A medição durou poucas horas; não medi o crescimento ao longo de dias.
+O conjunto foi pensado para uma máquina com 5 GB de RAM. Medido com `docker stats`, o ambiente recém-subido usa cerca de 0,9 GB (939 MiB somados nos oito contêineres) e, depois de 60 minutos no ar com três conexões ao vivo (SSE) abertas, cerca de 0,95 GB (967 MiB). Nesse intervalo nenhum contêiner reiniciou nem foi encerrado por falta de memória. Os limites dos contêineres somam cerca de 1,7 GB (1.712 MiB nos serviços permanentes), e todo contêiner tem limite. A medição durou uma hora; não medi o crescimento ao longo de dias.
 
 ## Roteiro: derrube o serviço de alertas e veja que nada se perde
 
@@ -159,7 +159,7 @@ Painel do Grafana (estado atual, estado ao longo do tempo, tempo de resposta e d
 
 O desenho completo está em [`docs/design/`](docs/design/2026-12-17-sentinela-design.md). Os pontos principais:
 
-- **Outbox transacional e ordem por chave.** Quando a `central` abre ou encerra um incidente, grava o incidente e o evento a publicar na mesma transação do MySQL. Um processo à parte publica no Kafka os eventos pendentes, um de cada vez e em ordem de id, com o id do sistema como chave. Assim o banco e o Kafka não divergem, e os eventos de um mesmo sistema chegam em ordem (as gravações da mesma chave são serializadas, então a ordem dos ids segue a ordem de confirmação).
+- **Outbox transacional e ordem por chave.** Quando a `central` abre ou encerra um incidente, grava o incidente e o evento a publicar na mesma transação do MySQL. Uma tarefa agendada dentro da própria `central` (não é um processo separado) publica no Kafka os eventos pendentes, um de cada vez e em ordem de id, com o id do sistema como chave. Assim o banco e o Kafka não divergem, e os eventos de um mesmo sistema chegam em ordem (as gravações da mesma chave são serializadas, então a ordem dos ids segue a ordem de confirmação).
 - **Entrega "pelo menos uma vez" e deduplicação por `eventoId`.** Cada resultado e cada evento de incidente carrega um `eventoId`. A `central` ignora resultados repetidos (uma entrega duplicada não conta como duas falhas) e o `alertas` registra os eventos já enviados e ignora os repetidos.
 - **Consumidor que espera o banco em vez de descartar.** Se o MySQL estiver fora, a `central` não descarta o resultado: a mensagem fica sem confirmação e é tentada de novo. O mesmo vale para o `alertas` com o Discord ou o banco. Por isso o limite de 60 s de mensagem sem confirmação do conector está desligado. Mensagens inválidas, ao contrário, são registradas no log e o consumo segue.
 - **Alertas um de cada vez e em ordem.** O `alertas` processa uma mensagem por vez, na ordem do tópico, e só confirma depois de enviar e registrar. Falhas de envio geram novas tentativas com espera crescente, de 1 s até 60 s, sem desistir. Por isso o aviso de recuperação não ultrapassa o de queda.
@@ -176,8 +176,9 @@ O desenho completo está em [`docs/design/`](docs/design/2026-12-17-sentinela-de
 - Só há verificações HTTP.
 - O logout só apaga o cookie no navegador. Se o cookie tiver sido copiado, ele continua válido até expirar.
 - A unicidade do nome de um sistema não distingue maiúsculas de minúsculas nem acentos (o MySQL compara assim com o agrupamento padrão): "Loja" e "loja" contam como o mesmo nome.
-- Corrigir a URL do webhook do Discord exige reiniciar o `alertas`.
+- Corrigir a URL do webhook do Discord exige reiniciar o `alertas`. Com um webhook errado ou apagado (erro 4xx permanente), os alertas esperam na fila, em ordem, atrás do que está falhando, e o envio é tentado de novo no intervalo máximo (60 s) até a URL ser corrigida e o `alertas` reiniciado. Nada se perde, mas nada é enviado nesse meio tempo.
 - A senha do administrador do Grafana, vinda do `.env`, só vale na criação do volume do Grafana. Depois disso, mudar o `.env` não muda a senha (use `docker compose down -v` ou o próprio Grafana).
+- As credenciais do MySQL (`MYSQL_USUARIO`, `MYSQL_SENHA`, `MYSQL_SENHA_ROOT`) também só valem na criação do volume do MySQL, quando `infra/mysql/criar-esquemas.sh` roda (uma única vez). Mudá-las depois no `.env` faz a `central` e o `alertas` falharem com "Access denied" (e o teste de saúde do MySQL, que usa a senha de root, também). `docker compose down -v` recomeça do zero, mas apaga todos os dados.
 - O Prometheus coleta só a `central`: o `verificador` e o `alertas` não exportam métricas.
 - A imagem `apache/kafka-native` é marcada como experimental por quem a mantém.
 - As portas ficam presas a `127.0.0.1`, e `/q/metrics` e `/q/health` são públicos nesse endereço (sem login).
@@ -186,7 +187,7 @@ O desenho completo está em [`docs/design/`](docs/design/2026-12-17-sentinela-de
 
 ## Testes
 
-Testes unitários e de integração (usam MySQL e Kafka reais, subidos pelo Quarkus Dev Services). Exigem Java 25 e Docker, e devem rodar **com o ambiente do Compose parado** (`docker compose down`): um dos testes da `central` pausa contêineres da imagem do Kafka, o que atrapalharia um ambiente em uso.
+Testes unitários e de integração (usam MySQL e Kafka reais, subidos pelo Quarkus Dev Services). Exigem Java 25 e Docker. O teste da `central` que pausa o Kafka afeta só o contêiner do Dev Services (identificado pelo rótulo do Testcontainers), então um ambiente do Compose em uso não é pausado. Mesmo assim, a suíte sobe vários contêineres e consome memória: em uma máquina de 5 GB, pare o ambiente antes (`docker compose down`).
 
 ```bash
 docker compose down
