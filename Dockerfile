@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 # Imagem única para os serviços Java. O módulo vem do argumento MODULO:
 #   docker build --build-arg MODULO=central .
 #

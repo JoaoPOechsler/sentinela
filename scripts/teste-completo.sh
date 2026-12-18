@@ -24,7 +24,7 @@ restaurar() {
             echo "Restaurando: iniciando alertas" >&2
             docker compose start alertas >/dev/null 2>&1 || echo "Não consegui iniciar alertas" >&2
         fi
-        for nome in "${DERRUBADOS[@]}"; do
+        for nome in ${DERRUBADOS[@]+"${DERRUBADOS[@]}"}; do
             echo "Restaurando: religando $nome" >&2
             curl -sS -o /dev/null --max-time 10 -b "$COOKIES" -X POST "$CENTRAL/api/admin/demo/$nome/religar" \
                 || echo "Não consegui religar $nome" >&2
