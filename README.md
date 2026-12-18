@@ -23,7 +23,7 @@ Projeto de estudo sobre monitoramento e arquitetura orientada a eventos: consult
 
 ## Como rodar
 
-Pré-requisito: Docker 23 ou superior (BuildKit é o padrão a partir dessa versão) com o plugin Compose v2. Não é preciso ter Java nem Maven: as imagens são construídas dentro do Docker (a primeira construção baixa dependências e leva alguns minutos).
+Pré-requisito: Docker 23 ou superior (BuildKit é o padrão a partir dessa versão) com o plugin Compose 2.1.1 ou superior (testado com o Compose 5.8.1). Não é preciso ter Java nem Maven: as imagens são construídas dentro do Docker (a primeira construção baixa dependências e leva alguns minutos).
 
 ```bash
 cp .env.example .env
@@ -172,13 +172,13 @@ O desenho completo está em [`docs/design/`](docs/design/2026-12-17-sentinela-de
 ## Limitações conhecidas
 
 - Um alerta pode se repetir: se o `alertas` parar entre enviar o aviso e registrá-lo, o aviso é enviado de novo quando o serviço voltar.
-- Há uma única instância da `central`: o processo da outbox e o agendador de limpeza não foram feitos para rodar em várias.
+- Há uma única instância da `central`: a tarefa da outbox e o agendador de limpeza não foram feitos para rodar em várias.
 - Só há verificações HTTP.
 - O logout só apaga o cookie no navegador. Se o cookie tiver sido copiado, ele continua válido até expirar.
 - A unicidade do nome de um sistema não distingue maiúsculas de minúsculas nem acentos (o MySQL compara assim com o agrupamento padrão): "Loja" e "loja" contam como o mesmo nome.
 - Corrigir a URL do webhook do Discord exige reiniciar o `alertas`. Com um webhook errado ou apagado (erro 4xx permanente), os alertas esperam na fila, em ordem, atrás do que está falhando, e o envio é tentado de novo no intervalo máximo (60 s) até a URL ser corrigida e o `alertas` reiniciado. Nada se perde, mas nada é enviado nesse meio tempo.
 - A senha do administrador do Grafana, vinda do `.env`, só vale na criação do volume do Grafana. Depois disso, mudar o `.env` não muda a senha (use `docker compose down -v` ou o próprio Grafana).
-- As credenciais do MySQL (`MYSQL_USUARIO`, `MYSQL_SENHA`, `MYSQL_SENHA_ROOT`) também só valem na criação do volume do MySQL, quando `infra/mysql/criar-esquemas.sh` roda (uma única vez). Mudá-las depois no `.env` faz a `central` e o `alertas` falharem com "Access denied" (e o teste de saúde do MySQL, que usa a senha de root, também). `docker compose down -v` recomeça do zero, mas apaga todos os dados.
+- As credenciais do MySQL (`MYSQL_USUARIO`, `MYSQL_SENHA`, `MYSQL_SENHA_ROOT`) também só valem na criação do volume do MySQL, quando `infra/mysql/criar-esquemas.sh` roda (uma única vez). Mudá-las depois no `.env` faz a `central` e o `alertas` falharem com "Access denied". `docker compose down -v` recomeça do zero, mas apaga todos os dados.
 - O Prometheus coleta só a `central`: o `verificador` e o `alertas` não exportam métricas.
 - A imagem `apache/kafka-native` é marcada como experimental por quem a mantém.
 - As portas ficam presas a `127.0.0.1`, e `/q/metrics` e `/q/health` são públicos nesse endereço (sem login).

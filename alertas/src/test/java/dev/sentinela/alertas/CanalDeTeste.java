@@ -18,7 +18,7 @@ public class CanalDeTeste implements CanalAlerta {
     static final List<String> ENVIADAS = new CopyOnWriteArrayList<>();
     /** Falhas restantes por trecho de texto: enquanto a mensagem tiver o trecho e o contador for > 0, falha. */
     static final Map<String, Integer> FALHAS = new ConcurrentHashMap<>();
-    /** Trechos de mensagens que falham até serem liberados, pedindo nova tentativa em 1 s. */
+    /** Trechos de mensagens que falham até serem liberados, sugerindo nova tentativa em 1 s (a espera real segue o intervalo crescente). */
     static final Map<String, Boolean> SEGURAS = new ConcurrentHashMap<>();
     static volatile Consumer<String> aoEnviar = m -> { };
 
