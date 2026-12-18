@@ -27,6 +27,7 @@ class ProcessadorAlertaTest {
 
     private ProcessadorAlerta real;
     private java.util.function.LongConsumer esperaOriginal;
+    private java.util.function.Predicate<String> existenciaOriginal;
     private final List<Long> esperas = new ArrayList<>();
 
     @BeforeEach
@@ -34,11 +35,13 @@ class ProcessadorAlertaTest {
         real = ClientProxy.unwrap(processador);
         esperaOriginal = real.esperar;
         real.esperar = esperas::add;
+        existenciaOriginal = real.existencia;
     }
 
     @AfterEach
     void limpar() {
         real.esperar = esperaOriginal;
+        real.existencia = existenciaOriginal;
         CanalDeTeste.FALHAS.clear();
         CanalDeTeste.aoEnviar = m -> { };
     }
@@ -125,6 +128,33 @@ class ProcessadorAlertaTest {
         processador.processar(e);
         assertEquals(List.of(1_000L), esperas);
         assertEquals(1, CanalDeTeste.contar("Limitado"));
+    }
+
+    @Test
+    void esperaPedidaZeroNaoViraLacoSemPausa() {
+        var e = abertura("Zerado", "HTTP 500");
+        int[] falhas = {2};
+        // o Discord pode responder 429 com retry_after 0
+        CanalDeTeste.aoEnviar = m -> {
+            if (falhas[0]-- > 0) {
+                throw new FalhaDeEnvioException("limitado (teste)", 0);
+            }
+        };
+        processador.processar(e);
+        assertEquals(List.of(1_000L, 2_000L), esperas);
+        assertEquals(1, CanalDeTeste.contar("Zerado"));
+    }
+
+    @Test
+    void erroDeDadoNaConsultaNaoDerrubaOConsumidor() {
+        var e = abertura("DadoRuim", "HTTP 500");
+        real.existencia = id -> {
+            throw new RuntimeException(new java.sql.SQLException("Data too long", "22001", 1406));
+        };
+        processador.processar(e);
+        assertEquals(1, CanalDeTeste.contar("DadoRuim"));
+        assertEquals(1, registros(e));
+        assertTrue(esperas.isEmpty(), "erro definitivo não deve gerar nova tentativa");
     }
 
     @Test

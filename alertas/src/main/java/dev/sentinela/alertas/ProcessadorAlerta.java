@@ -43,6 +43,9 @@ public class ProcessadorAlerta {
     /** Espera entre tentativas; injetável para os testes. */
     LongConsumer esperar = this::dormir;
 
+    /** Consulta de existência do registro; injetável para os testes. */
+    java.util.function.Predicate<String> existencia = this::existe;
+
     private Mensagens mensagens;
     private volatile boolean encerrando;
 
@@ -64,7 +67,7 @@ public class ProcessadorAlerta {
 
     public void processar(IncidenteEvento evento) {
         String id = evento.eventoId().toString();
-        if (comRepeticaoNoBanco(id, "consultar", () -> existe(id))) {
+        if (Boolean.TRUE.equals(comRepeticaoNoBanco(id, "consultar", () -> existencia.test(id)))) {
             LOG.infof("Evento %s já tinha gerado alerta; ignorado", id);
             return;
         }
@@ -84,7 +87,8 @@ public class ProcessadorAlerta {
                 return;
             } catch (RuntimeException e) {
                 long sugerida = e instanceof FalhaDeEnvioException f ? f.esperaSugeridaMs() : -1;
-                long aguardar = sugerida >= 0 ? Math.min(sugerida, ESPERA_MAXIMA_MS) : espera;
+                // a espera sugerida nunca fica abaixo do passo atual (evita laço sem pausa com retry_after 0)
+                long aguardar = sugerida >= 0 ? Math.max(espera, Math.min(sugerida, ESPERA_MAXIMA_MS)) : espera;
                 // só a mensagem: o canal garante que ela não traz o endereço do webhook
                 LOG.warnf("Falha ao enviar o alerta do evento %s; nova tentativa em %d ms: %s: %s",
                         id, aguardar, e.getClass().getSimpleName(), e.getMessage());

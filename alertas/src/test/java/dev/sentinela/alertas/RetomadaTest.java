@@ -80,7 +80,8 @@ class RetomadaTest {
         assertEquals(0, CanalDeTeste.contar("Segurada"));
 
         CanalDeTeste.SEGURAS.clear();
-        await().atMost(Duration.ofSeconds(30)).until(() -> CanalDeTeste.contar("Segurada") == 2);
+        // a espera nunca fica abaixo do passo crescente, que já chegou ao teto de 60 s
+        await().atMost(Duration.ofSeconds(90)).until(() -> CanalDeTeste.contar("Segurada") == 2);
         var ordem = CanalDeTeste.ENVIADAS.stream().filter(m -> m.contains("Segurada")).toList();
         assertEquals("🔴 Segurada1 está fora do ar desde 14:32. Motivo: HTTP 503", ordem.get(0));
         assertEquals("🟢 Segurada2 voltou após 4 min", ordem.get(1));
