@@ -39,7 +39,9 @@ USER 1000
 EXPOSE 8080
 # Memória: coletor serial, só o compilador C1, pilhas e cache de código menores, cabeçalhos
 # compactos e heap que devolve memória ao sistema. O -Xmx de cada serviço vem de JAVA_OPTS.
+# Memória direta (Netty/Vert.x e buffers de socket): uso medido perto de 1 MB; teto de 32 MB, que
+# cabe na folga de todos os limites. Falta de memória direta não aciona ExitOnOutOfMemoryError.
 ENV MALLOC_ARENA_MAX=2 \
-    JAVA_OPTS_PADRAO="-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1 -Xss256k -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=16m -XX:+UseCompactObjectHeaders -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -XX:-UsePerfData -XX:+ExitOnOutOfMemoryError -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
+    JAVA_OPTS_PADRAO="-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1 -Xss256k -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=32m -XX:+UseCompactObjectHeaders -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20 -XX:-UsePerfData -XX:+ExitOnOutOfMemoryError -Djava.util.logging.manager=org.jboss.logmanager.LogManager"
 HEALTHCHECK --interval=10s --timeout=6s --start-period=60s --retries=3 CMD ["/usr/local/bin/saude"]
 ENTRYPOINT ["/bin/sh", "-c", "exec java $JAVA_OPTS_PADRAO $JAVA_OPTS -jar /app/quarkus-run.jar"]

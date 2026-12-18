@@ -5,6 +5,7 @@
 #   cp .env.example .env && docker compose up -d --build --wait && ./scripts/teste-completo.sh
 #
 # Para no primeiro item que falhar, com código diferente de zero, e deixa o ambiente no ar.
+# Ao sair por falha, religa o que o próprio roteiro parou (alertas) ou derrubou (Loja, Pagamentos).
 # Precisa de curl e jq.
 set -euo pipefail
 
@@ -12,7 +13,27 @@ cd "$(dirname "$0")/.."
 
 CENTRAL="${CENTRAL_URL:-http://127.0.0.1:8080}"
 COOKIES="$(mktemp)"
-trap 'rm -f "$COOKIES"' EXIT
+ALERTAS_PARADO=false
+DERRUBADOS=()
+
+# Na saída: se houve falha, desfaz o que o roteiro mudou, sem alterar o código de saída.
+restaurar() {
+    local codigo=$?
+    if (( codigo != 0 )); then
+        if [[ "$ALERTAS_PARADO" == true ]]; then
+            echo "Restaurando: iniciando alertas" >&2
+            docker compose start alertas >/dev/null 2>&1 || echo "Não consegui iniciar alertas" >&2
+        fi
+        for nome in "${DERRUBADOS[@]}"; do
+            echo "Restaurando: religando $nome" >&2
+            curl -sS -o /dev/null --max-time 10 -b "$COOKIES" -X POST "$CENTRAL/api/admin/demo/$nome/religar" \
+                || echo "Não consegui religar $nome" >&2
+        done
+    fi
+    rm -f "$COOKIES"
+    exit "$codigo"
+}
+trap restaurar EXIT
 
 passo() { printf '\n==> %s\n' "$*"; }
 ok() { printf 'OK  %s\n' "$*"; }
@@ -27,7 +48,7 @@ done
 [[ -f .env ]] || falha "arquivo .env não encontrado; rode: cp .env.example .env"
 
 # Lê só a senha do administrador, sem executar o .env
-SENHA="$(grep -E '^SENTINELA_ADMIN_SENHA=' .env | tail -n 1 | cut -d= -f2-)"
+SENHA="$(grep -E '^SENTINELA_ADMIN_SENHA=' .env | tail -n 1 | cut -d= -f2- || true)"
 SENHA="${SENHA%\"}"; SENHA="${SENHA#\"}"
 [[ -n "$SENHA" ]] || falha "SENTINELA_ADMIN_SENHA está vazia no .env"
 
@@ -53,6 +74,9 @@ demo() {
     codigo="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -b "$COOKIES" \
         -X POST "$CENTRAL/api/admin/demo/$nome/$acao")" || falha "pedido $acao $nome não completou"
     [[ "$codigo" == 204 ]] || falha "$acao $nome respondeu HTTP $codigo (esperado 204)"
+    if [[ "$acao" == derrubar ]]; then
+        DERRUBADOS+=("$nome")
+    fi
     ok "$acao $nome"
 }
 
@@ -83,6 +107,7 @@ demo pagamentos derrubar
 esperar 75 "$(incidente_aberto Pagamentos)" "incidente aberto para Pagamentos"
 
 passo "Com alertas parado, derrubar Loja abre incidente e o aviso chega quando alertas volta"
+ALERTAS_PARADO=true
 docker compose stop alertas >/dev/null 2>&1 || falha "não consegui parar o contêiner alertas"
 [[ -z "$(docker compose ps -q --status running alertas)" ]] || falha "alertas continua rodando"
 ok "alertas parado"
@@ -90,21 +115,27 @@ demo loja derrubar
 esperar 75 "$(incidente_aberto Loja)" "incidente aberto para Loja com alertas parado"
 desde="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 docker compose start alertas >/dev/null 2>&1 || falha "não consegui iniciar o contêiner alertas"
+ALERTAS_PARADO=false
 ok "alertas iniciado"
 inicio=$SECONDS
-until docker compose logs --no-color --since "$desde" alertas 2>/dev/null | grep -q 'ALERTA:.*Loja está fora do ar'; do
+# O log é guardado antes da busca: um grep que para no primeiro resultado não quebra o pipeline
+aviso=""
+while true; do
+    logs="$(docker compose logs --no-color --since "$desde" alertas 2>&1 || true)"
+    aviso="$(grep -o -m 1 'ALERTA:.*Loja está fora do ar.*' <<<"$logs" || true)"
+    [[ -n "$aviso" ]] && break
     if (( SECONDS - inicio >= 60 )); then
-        docker compose logs --no-color --since "$desde" alertas 2>&1 | tail -n 30 >&2
+        tail -n 30 <<<"$logs" >&2
         falha "o aviso do incidente de Loja não apareceu no log de alertas em 60 s"
     fi
     sleep 2
 done
-ok "aviso no log de alertas ($(( SECONDS - inicio )) s): $(docker compose logs --no-color --since "$desde" alertas \
-    | grep -o 'ALERTA:.*Loja está fora do ar.*' | head -n 1)"
+ok "aviso no log de alertas ($(( SECONDS - inicio )) s): $aviso"
 
 passo "Religar os dois encerra os incidentes em até 30 s"
 demo pagamentos religar
 demo loja religar
+DERRUBADOS=()
 esperar 30 "($(incidente_aberto Loja) or $(incidente_aberto Pagamentos)) | not" \
     "incidentes de Loja e Pagamentos encerrados"
 
