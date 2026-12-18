@@ -1,0 +1,11 @@
+# Só o necessário para compilar entra no contexto
+**/target/
+.git/
+.env
+.env.*
+docs/
+infra/
+scripts/
+*.md
+.idea/
+.vscode/

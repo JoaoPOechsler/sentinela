@@ -1,0 +1,11 @@
+# Painéis lidos de arquivos; alterações pela interface não são permitidas
+apiVersion: 1
+
+providers:
+  - name: sentinela
+    folder: ""
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

@@ -1,0 +1,10 @@
+# Coleta as métricas da central (painel de status) a cada 15 s
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: central
+    metrics_path: /q/metrics
+    static_configs:
+      - targets: ["central:8080"]

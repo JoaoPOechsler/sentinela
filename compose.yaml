@@ -1,0 +1,257 @@
+# Ambiente completo do Sentinela.
+#   cp .env.example .env && docker compose up -d --build --wait
+# Central em http://127.0.0.1:8080 e Grafana em http://127.0.0.1:3000; nada mais publica portas.
+# Meta de memória: até 2 GB no total, com limite em todo contêiner. Os limites seguem o uso
+# medido com docker stats, com folga para a partida (os serviços Java carregam muitas classes).
+
+name: sentinela
+
+x-java: &java
+  build:
+    context: .
+  restart: on-failure
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/saude"]
+    interval: 10s
+    timeout: 6s
+    start_period: 90s
+    retries: 3
+
+x-kafka-mysql: &kafka-mysql
+  KAFKA_SERVIDORES: kafka:9092
+  MYSQL_SERVIDOR: mysql
+  MYSQL_USUARIO: ${MYSQL_USUARIO:?defina MYSQL_USUARIO no .env}
+  MYSQL_SENHA: ${MYSQL_SENHA:?defina MYSQL_SENHA no .env}
+
+services:
+  kafka:
+    image: apache/kafka-native:4.2.0
+    restart: on-failure
+    mem_limit: 224m
+    memswap_limit: 224m
+    environment:
+      CLUSTER_ID: 2pmw7eURTzmHt_c0TvOs5g
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+      # Os tópicos são criados pelo serviço kafka-topicos, com as configurações certas
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /home/appuser/kafka-dados
+      # A compactação de alvos reserva por padrão 128 MB; 16 MB bastam aqui
+      KAFKA_LOG_CLEANER_DEDUPE_BUFFER_SIZE: 16777216
+      KAFKA_OPTS: -Xmx128m
+    volumes:
+      - kafka-dados:/home/appuser
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  # Passo de inicialização: cria os tópicos (alvos compactado) e termina
+  kafka-topicos:
+    image: apache/kafka:4.2.0
+    restart: "no"
+    mem_limit: 192m
+    memswap_limit: 192m
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_HEAP_OPTS: -Xmx64m
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        topicos="/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092"
+        $$topicos --create --if-not-exists --topic alvos --partitions 1 --replication-factor 1 \
+          --config cleanup.policy=compact
+        # Garante a compactação mesmo se o tópico já existia com outra política
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092 --alter \
+          --entity-type topics --entity-name alvos --add-config cleanup.policy=compact
+        $$topicos --create --if-not-exists --topic resultados --partitions 1 --replication-factor 1
+        $$topicos --create --if-not-exists --topic incidentes --partitions 1 --replication-factor 1
+        $$topicos --describe --topic alvos
+        echo "Tópicos prontos"
+
+  mysql:
+    image: mysql:8.4.6
+    restart: on-failure
+    mem_limit: 288m
+    memswap_limit: 288m
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_SENHA_ROOT:?defina MYSQL_SENHA_ROOT no .env}
+      MYSQL_USER: ${MYSQL_USUARIO:?defina MYSQL_USUARIO no .env}
+      MYSQL_PASSWORD: ${MYSQL_SENHA:?defina MYSQL_SENHA no .env}
+    # Configuração enxuta para pouca memória
+    command:
+      - --innodb-buffer-pool-size=64M
+      - --innodb-log-buffer-size=8M
+      - --performance-schema=OFF
+      - --mysqlx=OFF
+      - --skip-name-resolve
+      - --max-connections=60
+      - --table-open-cache=256
+      - --table-definition-cache=256
+    volumes:
+      - mysql-dados:/var/lib/mysql
+      - ./infra/mysql/criar-esquemas.sh:/docker-entrypoint-initdb.d/criar-esquemas.sh:ro
+    healthcheck:
+      # Por TCP: durante a inicialização o servidor temporário só aceita o socket local
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+
+  sistemas-demo:
+    <<: *java
+    build:
+      context: .
+      args:
+        MODULO: sistemas-demo
+    image: sentinela/sistemas-demo:local
+    mem_limit: 128m
+    memswap_limit: 128m
+    environment:
+      QUARKUS_HTTP_PORT: 8080
+      JAVA_OPTS: -Xmx32m
+
+  verificador:
+    <<: *java
+    build:
+      context: .
+      args:
+        MODULO: verificador
+    image: sentinela/verificador:local
+    mem_limit: 160m
+    memswap_limit: 160m
+    environment:
+      KAFKA_SERVIDORES: kafka:9092
+      JAVA_OPTS: -Xmx48m
+    depends_on:
+      kafka-topicos:
+        condition: service_completed_successfully
+
+  central:
+    <<: *java
+    build:
+      context: .
+      args:
+        MODULO: central
+    image: sentinela/central:local
+    mem_limit: 288m
+    memswap_limit: 288m
+    environment:
+      <<: *kafka-mysql
+      MYSQL_BANCO: central
+      SENTINELA_ADMIN_SENHA: ${SENTINELA_ADMIN_SENHA:?defina SENTINELA_ADMIN_SENHA no .env}
+      SENTINELA_DEMO: ${SENTINELA_DEMO:-false}
+      SENTINELA_DEMO_URL: http://sistemas-demo:8080
+      JAVA_OPTS: -Xmx80m
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka-topicos:
+        condition: service_completed_successfully
+      sistemas-demo:
+        condition: service_healthy
+
+  alertas:
+    <<: *java
+    build:
+      context: .
+      args:
+        MODULO: alertas
+    image: sentinela/alertas:local
+    mem_limit: 240m
+    memswap_limit: 240m
+    environment:
+      <<: *kafka-mysql
+      MYSQL_BANCO: alertas
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      JAVA_OPTS: -Xmx48m
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka-topicos:
+        condition: service_completed_successfully
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: on-failure
+    mem_limit: 128m
+    memswap_limit: 128m
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-dados:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    restart: on-failure
+    mem_limit: 256m
+    memswap_limit: 256m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_SENHA:?defina GRAFANA_ADMIN_SENHA no .env}
+      # Visitantes veem os painéis sem login e sem poder editar
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_VIEWERS_CAN_EDIT: "false"
+      GF_USERS_DEFAULT_LANGUAGE: pt-BR
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/sentinela.json
+      # Sem acesso à internet na partida e sem telemetria
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Só o Prometheus é usado: os demais plugins embutidos rodariam como processos à parte
+      GF_PLUGINS_DISABLE_PLUGINS: cloudwatch,elasticsearch,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,loki,mssql,mysql,opentsdb,stackdriver,tempo,zipkin
+      # O coletor de lixo do Go trabalha mais perto do limite do contêiner
+      GOMEMLIMIT: 160MiB
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-dados:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+volumes:
+  kafka-dados:
+  mysql-dados:
+  prometheus-dados:
+  grafana-dados:
