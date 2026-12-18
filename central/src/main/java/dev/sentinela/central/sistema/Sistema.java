@@ -4,6 +4,7 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
@@ -33,4 +34,13 @@ public class Sistema extends PanacheEntityBase {
 
     @Column(name = "ultimo_tempo_ms")
     public Long ultimoTempoMs;
+
+    /**
+     * Lê o sistema bloqueando a linha (PESSIMISTIC_WRITE) até o fim da transação; nulo se não
+     * existir. Caminho único de bloqueio: toda escrita que registra evento do sistema passa por
+     * aqui antes de {@code Outbox.registrar}.
+     */
+    public static Sistema bloquear(String id) {
+        return findById(id, LockModeType.PESSIMISTIC_WRITE);
+    }
 }

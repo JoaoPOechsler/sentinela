@@ -1,14 +1,15 @@
 package dev.sentinela.central.sistema;
 
+import dev.sentinela.central.incidente.Incidentes;
 import dev.sentinela.central.outbox.Outbox;
 import dev.sentinela.contratos.AlvoEvento;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import org.hibernate.exception.ConstraintViolationException;
 @ApplicationScoped
 public class SistemaService {
 
+    static final String MOTIVO_REMOCAO = "Sistema removido";
     static final String TOPICO_ALVOS = "alvos";
     static final String MENSAGEM_NOME_REPETIDO = "Já existe um sistema com esse nome";
     private static final String RESTRICAO_NOME = "uk_sistema_nome";
@@ -25,6 +27,12 @@ public class SistemaService {
 
     @Inject
     Outbox outbox;
+
+    @Inject
+    Incidentes incidentes;
+
+    @Inject
+    Clock relogio;
 
     public List<Sistema> listar() {
         return Sistema.list("order by nome");
@@ -55,17 +63,18 @@ public class SistemaService {
     @Transactional
     public void remover(String id) {
         Sistema sistema = bloquear(id);
+        incidentes.encerrarSeAberto(sistema, relogio.instant(), MOTIVO_REMOCAO);
         sistema.delete();
         outbox.registrar(TOPICO_ALVOS, sistema.id, null);
     }
 
     /**
-     * Lê o sistema bloqueando a linha até o fim da transação. Toda escrita que registra evento
-     * do sistema deve fazer isso antes de {@link Outbox#registrar}: assim, para uma mesma chave,
-     * a ordem dos ids da outbox é a ordem de commit.
+     * Bloqueia a linha do sistema até o fim da transação ({@link Sistema#bloquear}), antes de
+     * {@link Outbox#registrar}: assim, para uma mesma chave, a ordem dos ids da outbox é a
+     * ordem de commit.
      */
     private static Sistema bloquear(String id) {
-        Sistema sistema = Sistema.findById(id, LockModeType.PESSIMISTIC_WRITE);
+        Sistema sistema = Sistema.bloquear(id);
         if (sistema == null) {
             throw new SistemaNaoEncontradoException(id);
         }
