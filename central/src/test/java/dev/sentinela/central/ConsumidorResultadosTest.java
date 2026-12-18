@@ -35,7 +35,7 @@ class ConsumidorResultadosTest {
     void mensagemInvalidaNaoParaConsumo() throws Exception {
         String id = QuarkusTransaction.requiringNew()
                 .call(() -> servico.criar("Consumidor " + UUID.randomUUID(), "http://exemplo.local").id);
-        Instant base = Instant.parse("2026-12-01T12:00:00Z");
+        Instant base = Instant.now();
 
         try (var produtor = new KafkaProducer<String, String>(Map.<String, Object>of(
                 ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,

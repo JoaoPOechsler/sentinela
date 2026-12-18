@@ -20,7 +20,7 @@ public class LimpezaResultados {
     @Inject
     Clock relogio;
 
-    @Scheduled(every = "1h", concurrentExecution = Scheduled.ConcurrentExecution.SKIP, identity = "limpeza-resultados")
+    @Scheduled(every = "{sentinela.limpeza.intervalo}", concurrentExecution = Scheduled.ConcurrentExecution.SKIP, identity = "limpeza-resultados")
     void executar() {
         long apagados = apagarAntigos();
         if (apagados > 0) {

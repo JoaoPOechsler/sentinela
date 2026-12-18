@@ -28,7 +28,8 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 class ProcessadorResultadoTest {
 
-    private static final Instant BASE = Instant.parse("2026-12-01T12:00:00Z");
+    /** Instantes relativos a agora: nenhum teste depende da data em que roda. */
+    private static final Instant BASE = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
     @Inject
     ProcessadorResultado processador;
@@ -44,6 +45,9 @@ class ProcessadorResultadoTest {
 
     @Inject
     ObjectMapper mapper;
+
+    @Inject
+    io.quarkus.scheduler.Scheduler agendador;
 
     private String novoSistema() {
         return QuarkusTransaction.requiringNew()
@@ -216,7 +220,7 @@ class ProcessadorResultadoTest {
     void removerEncerraIncidente() {
         String id = novoSistema();
         falhas(id, 3, 0);
-        Instant removidoEm = Instant.parse("2026-12-02T08:00:00Z");
+        Instant removidoEm = BASE.plus(1, ChronoUnit.DAYS);
         relogio.fixar(removidoEm);
         try {
             QuarkusTransaction.requiringNew().run(() -> servico.remover(id));
@@ -246,9 +250,14 @@ class ProcessadorResultadoTest {
     }
 
     @Test
+    void limpezaAgendadaNaoRodaNosTestes() {
+        assertNull(agendador.getScheduledJob("limpeza-resultados"));
+    }
+
+    @Test
     void limpezaApagaSomenteAntigos() {
         String id = novoSistema();
-        Instant agora = Instant.parse("2026-06-15T12:00:00Z");
+        Instant agora = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         String antigo = UUID.randomUUID().toString();
         String recente = UUID.randomUUID().toString();
         QuarkusTransaction.requiringNew().run(() -> {
