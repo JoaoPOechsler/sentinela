@@ -1,0 +1,53 @@
+{@java.lang.String fuso}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentinela: administração</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body data-fuso="{fuso}">
+<div class="pagina">
+  <header class="topo">
+    <h1 class="marca">SENTINELA</h1>
+    <p class="resumo">Administração</p>
+    <nav class="navegacao">
+      <a href="/">Página de status</a>
+      <form method="post" action="/sair"><button type="submit">Sair</button></form>
+    </nav>
+  </header>
+
+  <p class="mensagem" id="mensagem" role="status" hidden></p>
+
+  <h2>Sistemas monitorados</h2>
+  <section class="cartao" aria-label="Sistemas monitorados">
+    <ul class="lista" id="sistemas"></ul>
+  </section>
+
+  <h2 id="titulo-formulario">Novo sistema</h2>
+  <form class="cartao" id="formulario" novalidate>
+    <div class="campos">
+      <div>
+        <label for="nome">Nome</label>
+        <input type="text" id="nome" maxlength="100" autocomplete="off">
+      </div>
+      <div>
+        <label for="url">URL de verificação</label>
+        <input type="url" id="url" placeholder="https://exemplo.com/saude" autocomplete="off">
+      </div>
+    </div>
+    <div class="acoes">
+      <button type="submit" class="primario" id="salvar">Cadastrar</button>
+      <button type="button" id="cancelar" hidden>Cancelar edição</button>
+    </div>
+  </form>
+
+  <h2>Sistemas de demonstração</h2>
+  <section class="cartao" aria-label="Sistemas de demonstração">
+    <ul class="lista" id="demo"></ul>
+  </section>
+</div>
+<script src="/admin.js"></script>
+</body>
+</html>

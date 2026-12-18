@@ -1,0 +1,32 @@
+{@java.lang.Boolean comErro}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentinela: entrar</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+<main class="login">
+  <h1 class="marca">SENTINELA</h1>
+  <form class="cartao" method="post" action="/j_security_check">
+    {#if comErro}
+    <p class="mensagem erro" role="alert">Usuário ou senha incorretos. Tente novamente.</p>
+    {/if}
+    <div class="campo">
+      <label for="usuario">Usuário</label>
+      <input type="text" id="usuario" name="j_username" autocomplete="username" required autofocus>
+    </div>
+    <div class="campo">
+      <label for="senha">Senha</label>
+      <input type="password" id="senha" name="j_password" autocomplete="current-password" required>
+    </div>
+    <div class="acoes">
+      <button type="submit" class="primario">Entrar</button>
+      <a href="/">Voltar ao status</a>
+    </div>
+  </form>
+</main>
+</body>
+</html>

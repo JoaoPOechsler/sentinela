@@ -4,7 +4,6 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.in;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,16 +61,13 @@ class SistemaResourceTest {
         var resposta = given().redirects().follow(false).contentType(ContentType.JSON)
                 .body(corpo(nome, "http://exemplo.local")).post("/api/admin/sistemas");
 
-        resposta.then().statusCode(in(List.of(401, 302)));
-        if (resposta.statusCode() == 302) {
-            assertTrue(resposta.header("Location").contains("/login"), resposta.header("Location"));
-        }
+        resposta.then().statusCode(401);
         assertEquals(0, contaPorNome(nome));
 
         String existente = nomeUnico();
         String id = cria(admin(), existente, "http://exemplo.local");
         given().redirects().follow(false).delete("/api/admin/sistemas/" + id)
-                .then().statusCode(in(List.of(401, 302)));
+                .then().statusCode(401);
         assertEquals(1, contaPorNome(existente));
     }
 

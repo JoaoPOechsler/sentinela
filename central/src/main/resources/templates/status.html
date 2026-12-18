@@ -1,0 +1,60 @@
+{@dev.sentinela.central.status.Painel painel}
+{@java.lang.Long noAr}
+{@java.lang.String fuso}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentinela: status dos sistemas</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body data-fuso="{fuso}">
+<div class="pagina">
+  <header class="topo">
+    <h1 class="marca">SENTINELA</h1>
+    <p class="resumo" id="resumo">{#if painel.sistemas.isEmpty}Nenhum sistema cadastrado{#else}{noAr} de {painel.sistemas.size} no ar{/if}</p>
+    <nav class="navegacao"><a href="/admin">Administração</a></nav>
+  </header>
+
+  <p class="aviso" id="aviso" role="status" hidden>Conexão ao vivo perdida. Os dados podem estar desatualizados; tentando reconectar...</p>
+
+  <main>
+    <section class="cartao" aria-label="Sistemas">
+      <ul class="lista" id="sistemas">
+        {#for s in painel.sistemas}
+        <li class="linha sistema estado-{s.estado}">
+          <span><span class="selo">{#when s.estado}{#is NO_AR}no ar{#is FORA}fora{#else}sem dados{/when}</span></span>
+          <span class="nome">{s.nome}{#if s.foraDesde}<span class="sub">fora desde <time data-instante="{s.foraDesde}" data-modo="relativo"></time></span>{/if}</span>
+          <span class="numero">{#if s.tempoMs != null}{s.tempoMs} ms{#else}--{/if}</span>
+          <span class="numero">{#if s.disponibilidade24h != null}<span data-percentual="{s.disponibilidade24h}">{s.disponibilidade24h}</span> % em 24 h{#else}--{/if}</span>
+        </li>
+        {#else}
+        <li class="vazio">Nenhum sistema cadastrado</li>
+        {/for}
+      </ul>
+    </section>
+
+    <h2>Incidentes</h2>
+    <section class="cartao" aria-label="Incidentes">
+      <ul class="lista" id="incidentes">
+        {#for i in painel.incidentes}
+        <li class="linha incidente">
+          <span class="nome">{i.sistemaNome}</span>
+          <span><time data-instante="{i.abertoEm}" data-modo="aberto"></time></span>
+          {#if i.encerradoEm}
+          <span class="numero"><time data-instante="{i.abertoEm}" data-fim="{i.encerradoEm}" data-modo="duracao"></time></span>
+          {#else}
+          <span class="numero em-andamento">em andamento</span>
+          {/if}
+        </li>
+        {#else}
+        <li class="vazio">Nenhum incidente</li>
+        {/for}
+      </ul>
+    </section>
+  </main>
+</div>
+<script src="/status.js"></script>
+</body>
+</html>
