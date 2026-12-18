@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.sentinela.central.resultado.Resultado;
 import dev.sentinela.central.sistema.Sistema;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.http.TestHTTPResource;
@@ -17,6 +18,7 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -112,17 +114,50 @@ class PaginasTest {
         await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
             String metricas = corpo("/q/metrics");
             assertTrue(metricas.contains("sentinela_sistema_estado{" + serie), "série do estado ausente");
-            assertTrue(metricas.contains("sentinela_tempo_resposta_ms{" + serie));
-            assertTrue(metricas.contains("sentinela_disponibilidade_24h{" + serie));
             assertTrue(metricas.contains("sentinela_incidentes_abertos"));
         });
-        assertTrue(corpo("/q/metrics").matches("(?s).*sentinela_sistema_estado\\{[^}]*" + serie + "[^}]*\\} -1\\.0.*"),
+        String metricas = corpo("/q/metrics");
+        assertTrue(metricas.matches("(?s).*sentinela_sistema_estado\\{[^}]*" + serie + "[^}]*\\} -1\\.0.*"),
                 "sem resultados, o estado deve ser -1");
+        assertFalse(metricas.contains("sentinela_tempo_resposta_ms{" + serie), "tempo sem valor não deve existir");
+        assertFalse(metricas.contains("sentinela_disponibilidade_24h{" + serie),
+                "disponibilidade sem valor não deve existir");
+        assertFalse(metricas.lines().anyMatch(l -> l.startsWith("sentinela_") && l.endsWith("NaN")), "há NaN");
 
         sessao.delete("/api/admin/sistemas/" + id).then().statusCode(204);
 
         await().atMost(Duration.ofSeconds(8)).untilAsserted(
                 () -> assertFalse(corpo("/q/metrics").contains(serie), "a série do sistema removido continua"));
+    }
+
+    @Test
+    void tempoEDisponibilidadeSoExistemComValor() {
+        String nome = "Medido " + UUID.randomUUID();
+        QuarkusTransaction.requiringNew().run(() -> {
+            var s = new Sistema();
+            s.id = UUID.randomUUID().toString();
+            s.nome = nome;
+            s.url = "http://exemplo.local";
+            s.ultimoResultadoEm = Instant.now();
+            s.ultimoSucesso = true;
+            s.ultimoTempoMs = 77L;
+            s.persist();
+            var r = new Resultado();
+            r.eventoId = UUID.randomUUID().toString();
+            r.sistemaId = s.id;
+            r.verificadoEm = Instant.now();
+            r.sucesso = true;
+            r.tempoMs = 77;
+            r.persist();
+        });
+        String serie = "sistema=\"" + nome + "\"";
+
+        await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
+            String metricas = corpo("/q/metrics");
+            assertTrue(metricas.contains("sentinela_tempo_resposta_ms{" + serie + "} 77.0"), "tempo ausente");
+            assertTrue(metricas.contains("sentinela_disponibilidade_24h{" + serie + "} 100.0"), "disponibilidade ausente");
+            assertTrue(metricas.contains("sentinela_sistema_estado{" + serie + "} 1.0"), "estado ausente");
+        });
     }
 
     @Test

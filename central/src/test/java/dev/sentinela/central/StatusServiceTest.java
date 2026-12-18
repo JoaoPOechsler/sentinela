@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import dev.sentinela.central.incidente.Incidente;
 import dev.sentinela.central.resultado.Resultado;
 import dev.sentinela.central.sistema.Sistema;
+import dev.sentinela.central.status.CalculoPainel;
 import dev.sentinela.central.status.Estado;
 import dev.sentinela.central.status.Painel;
 import dev.sentinela.central.status.ResumoIncidente;
-import dev.sentinela.central.status.StatusService;
 import dev.sentinela.central.status.StatusSistema;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 class StatusServiceTest {
 
     @Inject
-    StatusService servico;
+    CalculoPainel servico;
 
     @Inject
     RelogioTeste relogio;
@@ -93,7 +93,7 @@ class StatusServiceTest {
     }
 
     private StatusSistema statusDe(Sistema s) {
-        Painel painel = servico.calcular();
+        Painel painel = servico.calcular().painel();
         return painel.sistemas().stream().filter(x -> x.id().equals(s.id)).findFirst().orElseThrow();
     }
 
@@ -216,7 +216,7 @@ class StatusServiceTest {
             abreIncidente(s, base.plusSeconds(i), i == 21 ? null : base.plusSeconds(i + 1));
         }
 
-        List<ResumoIncidente> incidentes = servico.calcular().incidentes();
+        List<ResumoIncidente> incidentes = servico.calcular().painel().incidentes();
 
         assertEquals(20, incidentes.size());
         assertEquals(base.plusSeconds(21), incidentes.get(0).abertoEm());
@@ -232,7 +232,7 @@ class StatusServiceTest {
         var s = criaSistema(agora.minusSeconds(5), false, 5L, 3);
         var incidente = abreIncidente(s, agora.minusSeconds(100), null);
 
-        var resumo = servico.calcular().incidentes().get(0);
+        var resumo = servico.calcular().painel().incidentes().get(0);
 
         assertEquals(UUID.fromString(incidente.codigo), resumo.id());
         assertEquals("HTTP 503", resumo.motivo());

@@ -122,17 +122,25 @@
       ? (noAr === painel.sistemas.length ? 'tudo-ok' : 'com-problema') : '');
     preencherLista('sistemas', painel.sistemas, linhaSistema, 'Nenhum sistema cadastrado');
     preencherLista('incidentes', painel.incidentes, linhaIncidente, 'Nenhum incidente');
+    avisoDados.hidden = !painel.desatualizado;
   }
 
   var aviso = document.getElementById('aviso');
+  var avisoDados = document.getElementById('aviso-dados');
   var fonte = null;
   var ultimaMensagem = Date.now();
   var religando = null;
 
-  function mostrarAviso(visivel) { aviso.hidden = !visivel; }
+  // Sem conexão, o que está na tela pode estar velho: o aviso aparece e a lista fica esmaecida.
+  function mostrarAviso(visivel) {
+    aviso.hidden = !visivel;
+    document.body.classList.toggle('sem-conexao', visivel);
+  }
 
   function conectar() {
     if (fonte) { fonte.close(); }
+    // Nunca dois temporizadores de reconexão: o pendente é cancelado antes de abrir a nova conexão.
+    clearTimeout(religando);
     religando = null;
     ultimaMensagem = Date.now();
     fonte = new EventSource('/api/status/ao-vivo');

@@ -94,6 +94,7 @@ a { color: var(--destaque); }
 }
 
 .aviso[hidden] { display: none; }
+.sem-conexao .lista { opacity: 0.45; }
 
 .cartao {
   background: var(--cartao);
