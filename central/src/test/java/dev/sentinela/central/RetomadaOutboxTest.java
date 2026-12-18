@@ -23,7 +23,7 @@ class RetomadaOutboxTest {
     @Inject
     Outbox outbox;
 
-    /** Executa o docker sobre o contêiner Kafka do Dev Services (identificado pela imagem fixada). */
+    /** Executa o docker sobre o contêiner Kafka do Dev Services (imagem fixada e rótulo do Testcontainers; o Kafka do Compose não é tocado). */
     private static void docker(String acao, List<String> ids) throws IOException, InterruptedException {
         var comando = new java.util.ArrayList<String>(List.of("docker", acao));
         comando.addAll(ids);
@@ -32,8 +32,15 @@ class RetomadaOutboxTest {
         assertEquals(0, processo.waitFor(), "docker " + acao + ": " + saida);
     }
 
+    /** A mesma imagem que o Dev Services usa (fixada em application.properties). */
+    private static String imagemKafka() {
+        return org.eclipse.microprofile.config.ConfigProvider.getConfig()
+                .getValue("quarkus.kafka.devservices.image-name", String.class);
+    }
+
     private static List<String> contentoresKafka() throws IOException, InterruptedException {
-        var processo = new ProcessBuilder("docker", "ps", "-q", "--filter", "ancestor=apache/kafka-native:4.2.0")
+        var processo = new ProcessBuilder("docker", "ps", "-q", "--filter", "ancestor=" + imagemKafka(),
+                "--filter", "label=org.testcontainers=true")
                 .redirectErrorStream(true).start();
         String saida = new String(processo.getInputStream().readAllBytes()).strip();
         processo.waitFor();
