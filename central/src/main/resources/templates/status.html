@@ -26,7 +26,7 @@
         {#for s in painel.sistemas}
         <li class="linha sistema estado-{s.estado}">
           <span><span class="selo">{#when s.estado}{#is NO_AR}no ar{#is FORA}fora{#else}sem dados{/when}</span></span>
-          <span class="nome">{s.nome}{#if s.foraDesde}<span class="sub">fora desde <time data-instante="{s.foraDesde}" data-modo="relativo"></time></span>{/if}</span>
+          <span class="nome">{s.nome}{#if s.foraDesde}<span class="sub">fora <time data-instante="{s.foraDesde}" data-modo="relativo"></time></span>{/if}</span>
           <span class="numero">{#if s.tempoMs != null}{s.tempoMs} ms{#else}--{/if}</span>
           <span class="numero">{#if s.disponibilidade24h != null}<span data-percentual="{s.disponibilidade24h}">{s.disponibilidade24h}</span> % em 24 h{#else}--{/if}</span>
         </li>

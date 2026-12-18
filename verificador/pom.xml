@@ -12,6 +12,10 @@
 
   <dependencies>
     <dependency>
+      <groupId>io.quarkus</groupId>
+      <artifactId>quarkus-smallrye-health</artifactId>
+    </dependency>
+    <dependency>
       <groupId>dev.sentinela</groupId>
       <artifactId>contratos</artifactId>
     </dependency>

@@ -44,6 +44,21 @@ class PaginasTest {
     }
 
     @Test
+    void atributoHiddenEscondeQualquerElemento() {
+        // "Cancelar edição" é um botão com hidden; a regra de botões (display) não pode mostrá-lo
+        assertTrue(corpo("/estilo.css").contains("[hidden] { display: none !important; }"));
+    }
+
+    @Test
+    void tempoForaSemRepetirDesdeEHa() throws Exception {
+        // O tempo relativo já começa com "há": o texto fica "fora há 2 min", não "fora desde há 2 min"
+        assertFalse(corpo("/status.js").contains("fora desde"));
+        try (var modelo = getClass().getResourceAsStream("/templates/status.html")) {
+            assertFalse(new String(modelo.readAllBytes(), StandardCharsets.UTF_8).contains("fora desde"));
+        }
+    }
+
+    @Test
     void statusEhPublicoEAdminExigeLogin() {
         given().get("/").then().statusCode(200).body(containsString("SENTINELA"));
         given().get("/login").then().statusCode(200).body(containsString("j_security_check"));

@@ -168,6 +168,9 @@ input[type="text"], input[type="password"], input[type="url"] {
 
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--destaque); outline-offset: 2px; }
 
+/* Elementos com o atributo hidden somem mesmo quando outra regra define display */
+[hidden] { display: none !important; }
+
 button, .botao {
   display: inline-block;
   padding: 8px 14px;

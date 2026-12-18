@@ -78,7 +78,7 @@
 
     var nome = el('span', 'nome', s.nome);
     if (s.foraDesde) {
-      var sub = el('span', 'sub', 'fora desde ');
+      var sub = el('span', 'sub', 'fora ');
       sub.appendChild(tempo(s.foraDesde, 'relativo'));
       nome.appendChild(sub);
     }
